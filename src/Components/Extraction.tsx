@@ -39,6 +39,7 @@ const Extraction: React.FC = () => {
     layoutOrder: 'pivot-pdf' | 'pdf-pivot';
   } | null>(null);
   const [selectedCompany, setSelectedCompany] = useState<string | null>(null);
+  const [modifications, setModifications] = useState<any[]>([]);
   const dividerRef = useRef<HTMLDivElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const draggedSectionRef = useRef<HTMLDivElement | null>(null);
@@ -56,11 +57,9 @@ const Extraction: React.FC = () => {
   const companyData = useMemo(() => {
     const flatData = pivotData[0]?.data || [];
     
-    // Extract unique rows (companies) and columns
     const rows = Array.from(new Set(flatData.map(item => item.row_header_input))).sort();
     const columns = Array.from(new Set(flatData.map(item => item.col_header_input))).sort();
     
-    // Aggregate values by company and column
     return rows.map(company => {
       const companyValues: { [column: string]: { value: number; formatted: string } } = {};
       
@@ -89,6 +88,20 @@ const Extraction: React.FC = () => {
     });
   }, [pivotData]);
 
+  // Fetch modifications
+  useEffect(() => {
+    const fetchModifications = async () => {
+      try {
+        const response = await fetch(`http://localhost:5000/api/pdf/modifications/${pdfFileName}`);
+        const data = await response.json();
+        setModifications(data);
+      } catch (error) {
+        console.error('Error fetching modifications:', error);
+      }
+    };
+    fetchModifications();
+  }, [pdfFileName]);
+
   useEffect(() => {
     setIsPivotRendered(true);
   }, []);
@@ -107,7 +120,7 @@ const Extraction: React.FC = () => {
   const handleCellClick = (cellId: string, ltrb: [number, number, number, number], items: any[]) => {
     console.log(`Clicked Cell ID: ${cellId}`);
     console.log(`LTRB Coordinates:`, ltrb);
-    const matchingCell = items[0]; // Use the first item for navigation
+    const matchingCell = items[0];
 
     if (matchingCell) {
       console.log('Full Cell Data:', matchingCell);
@@ -131,7 +144,6 @@ const Extraction: React.FC = () => {
     }
   };
 
-  // Company cards toggle
   const toggleCompanyCards = () => {
     setIsCompanyCardsVisible(!isCompanyCardsVisible);
     if (isCompanyCardsVisible) {
@@ -139,7 +151,6 @@ const Extraction: React.FC = () => {
     }
   };
 
-  // Divider drag functionality for resizing
   const handleDividerMouseDown = () => {
     setIsDraggingDivider(true);
   };
@@ -199,7 +210,6 @@ const Extraction: React.FC = () => {
     }
   };
 
-  // Drag and drop functionality to swap sections
   const handleSectionDragStart = (e: React.DragEvent<HTMLDivElement>, section: string) => {
     setIsDraggingSection(section);
     draggedSectionRef.current = e.currentTarget;
@@ -233,7 +243,6 @@ const Extraction: React.FC = () => {
     }
   };
 
-  // Toggle visibility functions for the navbar buttons
   const togglePdfVisibility = () => {
     if (!isPdfHidden) {
       setLastLayoutState({ pdfWidth, layoutOrder });
@@ -260,10 +269,8 @@ const Extraction: React.FC = () => {
     }
   };
 
-  // Adjust pdfWidth based on visibility states, but only when hiding
   useEffect(() => {
     if (isPdfHidden && isPivotHidden) {
-      // Do nothing to preserve lastLayoutState
     } else if (isPdfHidden) {
       setPdfWidth(0);
     } else if (isPivotHidden) {
@@ -271,7 +278,6 @@ const Extraction: React.FC = () => {
     }
   }, [isPdfHidden, isPivotHidden]);
 
-  // Render sections based on layout order and visibility
   const renderSections = () => {
     const pivotSection = !isPivotHidden && (
       <div
@@ -356,6 +362,18 @@ const Extraction: React.FC = () => {
       />
       <div className="extraction-container" ref={containerRef}>
         {renderSections()}
+        {modifications.length > 0 && (
+          <div className="modifications-list" style={{ marginTop: '20px', padding: '10px', background: '#f9f9f9' }}>
+            <h3>Recent Modifications</h3>
+            <ul>
+              {modifications.map((mod, index) => (
+                <li key={index}>
+                  Page {mod.page}: "{mod.originalText}" → "{mod.modifiedText}"
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
       </div>
     </div>
   );

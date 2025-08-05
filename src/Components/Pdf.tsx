@@ -31,6 +31,7 @@ const PdfViewer: React.FC<PdfViewerProps> = memo(({ onRenderStatus, navigateTo, 
     values: [number, number, number, number];
   } | null>(null);
   const [nonHighlightablePages, setNonHighlightablePages] = useState<number[]>([]);
+  const [editingText, setEditingText] = useState<{ page: number; span: HTMLElement; originalText: string } | null>(null);
   const pdfUrl = `/f_Apax VIII_2017Q2 PTF.pdf`;
   const pdfLocation = `public/f_Apax VIII_2017Q2 PTF.pdf`;
   const highlightedElementsRef = useRef<Set<HTMLElement>>(new Set());
@@ -178,6 +179,61 @@ const PdfViewer: React.FC<PdfViewerProps> = memo(({ onRenderStatus, navigateTo, 
           textLayerDiv.style.cursor = 'default';
           spans.forEach(span => {
             span.style.cursor = 'pointer';
+            span.addEventListener('dblclick', (e) => {
+              e.stopPropagation();
+              const spanElement = e.target as HTMLElement;
+              setEditingText({
+                page: pageNum,
+                span: spanElement,
+                originalText: spanElement.innerText,
+              });
+              spanElement.contentEditable = 'true';
+              spanElement.focus();
+            });
+            span.addEventListener('blur', async (e) => {
+              const spanElement = e.target as HTMLElement;
+              spanElement.contentEditable = 'false';
+              if (editingText && spanElement.innerText !== editingText.originalText) {
+                try {
+                  // Check if PDF is rotated
+                  const textLayer = spanElement.closest('.textLayer') as HTMLElement | null;
+                  if (textLayer?.style.transform.includes('rotate')) {
+                    throw new Error('Cannot save changes while PDF is rotated');
+                  }
+
+                  // Calculate LTRB coordinates
+                  const rect = spanElement.getBoundingClientRect();
+                  const ltrb = [
+                    rect.left / scale,
+                    rect.top / scale,
+                    rect.right / scale,
+                    rect.bottom / scale,
+                  ];
+
+                  // Send changes to backend
+                  const response = await fetch('http://localhost:5000/api/pdf/save-pdf-changes', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                      pdfFileName,
+                      page: pageNum,
+                      ltrb,
+                      originalText: editingText.originalText,
+                      modifiedText: spanElement.innerText,
+                    }),
+                  });
+
+                  if (!response.ok) {
+                    throw new Error('Failed to save changes');
+                  }
+
+                  console.log('Text changes saved successfully');
+                } catch (error) {
+                  console.error('Error saving text changes:', error);
+                }
+              }
+              setEditingText(null);
+            });
             span.addEventListener('click', (e) => {
               e.stopPropagation();
               if (highlightedElementsRef.current.has(span as HTMLElement)) {
@@ -240,7 +296,6 @@ const PdfViewer: React.FC<PdfViewerProps> = memo(({ onRenderStatus, navigateTo, 
 
         setCurrentPage(page);
 
-        // Attempt to scroll to the page
         let pageCanvas = canvasesRef.current[page - 1];
         if (pageCanvas) {
           setTimeout(() => {
@@ -409,6 +464,11 @@ const PdfViewer: React.FC<PdfViewerProps> = memo(({ onRenderStatus, navigateTo, 
       ) : (
         <div className="pdf-container-wrapper">
           <div ref={containerRef} className="pdf-container" style={{ height: '100%', width: '100%' }} />
+          {editingText && (
+            <div className="editing-indicator" style={{ position: 'absolute', top: '10px', right: '10px', background: 'rgba(0, 255, 0, 0.2)', padding: '5px' }}>
+              Editing text on page {editingText.page}
+            </div>
+          )}
           {nonHighlightablePages.includes(currentPage) && (
             <div
               className="ltrb-overlay"

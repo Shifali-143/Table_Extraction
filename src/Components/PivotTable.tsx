@@ -30,6 +30,7 @@ const PivotTable: React.FC<PivotTableProps> = ({ data, onCellClick }) => {
   const [validatedCells, setValidatedCells] = useState<{ [cellId: string]: boolean }>({});
   const dropdownRef = useRef<HTMLDivElement>(null);
   const cellRefs = useRef<Map<string, HTMLTableCellElement>>(new Map());
+  const containerRef = useRef<HTMLDivElement>(null);
 
   // Process data to create pivot structure
   const pivotData = useMemo(() => {
@@ -109,7 +110,7 @@ const PivotTable: React.FC<PivotTableProps> = ({ data, onCellClick }) => {
     }
   };
 
-  // Handle button click for multiple values
+  // Handle button click for multiple values (toggle dropdown)
   const handleButtonClick = (
     row: string,
     col: string,
@@ -117,19 +118,60 @@ const PivotTable: React.FC<PivotTableProps> = ({ data, onCellClick }) => {
     event: React.MouseEvent<HTMLButtonElement>
   ) => {
     event.stopPropagation();
-    const cell = cellRefs.current.get(`${row}-${col}`);
-    if (cell) {
-      const rect = cell.getBoundingClientRect();
-      setDropdownCell({
-        cellId: cellData.cellId,
-        row,
-        col,
-        values: cellData.items,
-        top: rect.bottom + window.scrollY + 2,
-        left: rect.left + window.scrollX,
-      });
+    // Check if dropdown is already open for this cell
+    if (dropdownCell?.row === row && dropdownCell?.col === col) {
+      // If open, close it
+      setDropdownCell(null);
+    } else {
+      // If closed, open it
+      const cell = cellRefs.current.get(`${row}-${col}`);
+      if (cell) {
+        const rect = cell.getBoundingClientRect();
+        setDropdownCell({
+          cellId: cellData.cellId,
+          row,
+          col,
+          values: cellData.items,
+          top: rect.bottom + window.scrollY + 2,
+          left: rect.left + window.scrollX,
+        });
+      }
     }
   };
+
+  // Update dropdown position on scroll
+  useEffect(() => {
+    const handleScroll = () => {
+      if (dropdownCell && containerRef.current) {
+        const cell = cellRefs.current.get(`${dropdownCell.row}-${dropdownCell.col}`);
+        if (cell) {
+          const rect = cell.getBoundingClientRect();
+          setDropdownCell(prev => prev ? ({
+            ...prev,
+            top: rect.bottom + window.scrollY + 2,
+            left: rect.left + window.scrollX,
+          }) : null);
+        } else {
+          // If cell is no longer in view, close the dropdown
+          setDropdownCell(null);
+        }
+      }
+    };
+
+    const container = containerRef.current;
+    if (container) {
+      container.addEventListener('scroll', handleScroll);
+      // Also listen to window scroll in case the entire page scrolls
+      window.addEventListener('scroll', handleScroll);
+    }
+
+    return () => {
+      if (container) {
+        container.removeEventListener('scroll', handleScroll);
+        window.removeEventListener('scroll', handleScroll);
+      }
+    };
+  }, [dropdownCell]);
 
   // Handle cell click for single values
   const handleCellClick = (
@@ -157,8 +199,13 @@ const PivotTable: React.FC<PivotTableProps> = ({ data, onCellClick }) => {
   // Handle dropdown item click
   const handleDropdownItemClick = (item: PivotDataItem, event: React.MouseEvent<HTMLDivElement>) => {
     event.stopPropagation();
+    // Toggle validation state when clicking anywhere on the dropdown item
+    setValidatedCells(prev => ({
+      ...prev,
+      [item.Cell_id]: !prev[item.Cell_id], // Toggle the validation state
+    }));
     onCellClick?.(item.Cell_id, item._data_point_ltrb, [item]);
-    setDropdownCell(null);
+    // Do not close the dropdown immediately to allow multiple selections
   };
 
   // Check if all items in a cell are validated
@@ -184,7 +231,7 @@ const PivotTable: React.FC<PivotTableProps> = ({ data, onCellClick }) => {
   }, []);
 
   return (
-    <div className="pivot-table-container">
+    <div className="pivot-table-container" ref={containerRef}>
       <table className="pivot-table">
         <thead>
           <tr>
@@ -230,7 +277,7 @@ const PivotTable: React.FC<PivotTableProps> = ({ data, onCellClick }) => {
                         <button
                           className="multiple-indicator"
                           onClick={(e) => cellData && handleButtonClick(row, col, cellData, e)}
-                          title="View multiple values"
+                          title={dropdownCell?.row === row && dropdownCell?.col === col ? 'Close dropdown' : 'View multiple values'}
                         >
                           ▼
                         </button>

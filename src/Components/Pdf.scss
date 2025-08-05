@@ -323,3 +323,9 @@
 .pdf-container::-webkit-scrollbar-thumb:hover {
   background: #3a78c2;
 }
+
+.editing-indicator {
+  background: rgba(0, 255, 0, 0.2);
+  padding: 5px;
+  border-radius: 3px;
+}
